@@ -855,25 +855,44 @@ export default function App() {
   const [reviewMode, setReviewMode] = React.useState(false);
   const [timer, setTimer] = React.useState(0);
   const [bookmarked, setBookmarked] = React.useState({});
+  const [customQuestions, setCustomQuestions] = React.useState([]);
+  const [showAddQuestion, setShowAddQuestion] = React.useState(false);
+  const [subjects, setSubjects] = React.useState(["Polity"]);
+  const [selectedSubject, setSelectedSubject] = React.useState("All");
+  const [newSubject, setNewSubject] = React.useState("");
+
+  const [newQuestion, setNewQuestion] = React.useState({
+    question: "",
+    options: ["", "", "", ""],
+    answer: 0,
+    explanation: "",
+    topic: "Custom",
+    subject: "Polity"
+  });
 
   React.useEffect(() => {
     const interval = setInterval(() => setTimer((prev) => prev + 1), 1000);
     return () => clearInterval(interval);
   }, []);
 
-  const topics = React.useMemo(() => ["All", ...Array.from(new Set(questions.map((q) => q.topic))).sort()], []);
+  const baseQuestions = questions.map((q) => ({ ...q, subject: "Polity" }));
 
-  const correctQuestions = getCorrectQuestions(questions, answers, submittedQuestions);
-  const wrongQuestions = getWrongQuestions(questions, answers, submittedQuestions);
-  const bookmarkedQuestions = questions.filter((q) => bookmarked[q.id]);
+  const allQuestions = [...baseQuestions, ...customQuestions];
+
+  const topics = React.useMemo(() => ["All", ...Array.from(new Set(allQuestions.map((q) => q.topic))).sort()], [customQuestions]);
+
+  const correctQuestions = getCorrectQuestions(allQuestions, answers, submittedQuestions);
+  const wrongQuestions = getWrongQuestions(allQuestions, answers, submittedQuestions);
+  const bookmarkedQuestions = allQuestions.filter((q) => bookmarked[q.id]);
   const attemptedCount = Object.keys(submittedQuestions).length;
   const score = correctQuestions.length;
 
-  const searchedQuestions = questions.filter((q) => {
+  const searchedQuestions = allQuestions.filter((q) => {
     const text = `${q.question} ${q.topic} ${q.options.join(" ")}`.toLowerCase();
     const matchesSearch = text.includes(searchTerm.trim().toLowerCase());
     const matchesTopic = selectedTopic === "All" || q.topic === selectedTopic;
-    return matchesSearch && matchesTopic;
+    const matchesSubject = selectedSubject === "All" || q.subject === selectedSubject;
+    return matchesSearch && matchesTopic && matchesSubject;
   });
 
   const visibleQuestions = React.useMemo(() => {
@@ -978,6 +997,17 @@ export default function App() {
           />
 
           <select
+            value={selectedSubject}
+            onChange={(e) => setSelectedSubject(e.target.value)}
+            className="px-4 py-3 rounded-2xl border text-slate-900"
+          >
+            <option value="All">All Subjects</option>
+            {subjects.map((subject) => (
+              <option key={subject} value={subject}>{subject}</option>
+            ))}
+          </select>
+
+          <select
             value={selectedTopic}
             onChange={(e) => setSelectedTopic(e.target.value)}
             className="px-4 py-3 rounded-2xl border text-slate-900"
@@ -1007,8 +1037,129 @@ export default function App() {
           <button onClick={() => jumpToFirstTabQuestion("correct")} className={`px-5 py-3 rounded-2xl font-semibold transition-all ${activeTab === "correct" ? "bg-green-600 text-white" : "bg-slate-200 text-slate-800"}`}>Correct ({correctQuestions.length})</button>
           <button onClick={() => jumpToFirstTabQuestion("wrong")} className={`px-5 py-3 rounded-2xl font-semibold transition-all ${activeTab === "wrong" ? "bg-red-500 text-white" : "bg-slate-200 text-slate-800"}`}>Wrong ({wrongQuestions.length})</button>
           <button onClick={() => jumpToFirstTabQuestion("bookmarked")} className={`px-5 py-3 rounded-2xl font-semibold transition-all ${activeTab === "bookmarked" ? "bg-yellow-500 text-white" : "bg-slate-200 text-slate-800"}`}>Bookmarked ({bookmarkedQuestions.length})</button>
+          <button onClick={() => setShowAddQuestion(!showAddQuestion)} className="px-5 py-3 rounded-2xl font-semibold bg-purple-600 text-white hover:bg-purple-700">
+            {showAddQuestion ? "Close Add Question" : "Add Question"}
+          </button>
           <button onClick={resetQuiz} className="px-5 py-3 rounded-2xl font-semibold bg-slate-800 text-white hover:bg-slate-900">Reset Quiz</button>
         </div>
+
+        {showAddQuestion && (
+          <div className={`border rounded-3xl p-5 mb-6 ${softPanel}`}>
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
+              <h2 className={`text-2xl font-bold ${headingText}`}>Add New Question</h2>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Add Subject"
+                  value={newSubject}
+                  onChange={(e) => setNewSubject(e.target.value)}
+                  className="border rounded-2xl px-4 py-2 text-slate-900"
+                />
+
+                <button
+                  onClick={() => {
+                    if (!newSubject.trim()) return;
+                    if (!subjects.includes(newSubject.trim())) {
+                      setSubjects((prev) => [...prev, newSubject.trim()]);
+                    }
+                    setNewSubject("");
+                  }}
+                  className="px-4 py-2 rounded-2xl bg-blue-600 text-white font-semibold"
+                >
+                  Add Subject
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              placeholder="Enter question"
+              value={newQuestion.question}
+              onChange={(e) => setNewQuestion({ ...newQuestion, question: e.target.value })}
+              className="w-full border rounded-2xl p-4 mb-4 text-slate-900"
+              rows={5}
+            />
+
+            {newQuestion.options.map((option, index) => (
+              <input
+                key={index}
+                type="text"
+                placeholder={`Option ${String.fromCharCode(65 + index)}`}
+                value={option}
+                onChange={(e) => {
+                  const updatedOptions = [...newQuestion.options];
+                  updatedOptions[index] = e.target.value;
+                  setNewQuestion({ ...newQuestion, options: updatedOptions });
+                }}
+                className="w-full border rounded-2xl p-3 mb-3 text-slate-900"
+              />
+            ))}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+              <select
+                value={newQuestion.answer}
+                onChange={(e) => setNewQuestion({ ...newQuestion, answer: Number(e.target.value) })}
+                className="border rounded-2xl p-3 text-slate-900"
+              >
+                <option value={0}>Correct Answer: A</option>
+                <option value={1}>Correct Answer: B</option>
+                <option value={2}>Correct Answer: C</option>
+                <option value={3}>Correct Answer: D</option>
+              </select>
+
+              <select
+                value={newQuestion.subject}
+                onChange={(e) => setNewQuestion({ ...newQuestion, subject: e.target.value })}
+                className="border rounded-2xl p-3 text-slate-900"
+              >
+                {subjects.map((subject) => (
+                  <option key={subject} value={subject}>{subject}</option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                placeholder="Topic"
+                value={newQuestion.topic}
+                onChange={(e) => setNewQuestion({ ...newQuestion, topic: e.target.value })}
+                className="border rounded-2xl p-3 text-slate-900"
+              />
+            </div>
+
+            <textarea
+              placeholder="Explanation"
+              value={newQuestion.explanation}
+              onChange={(e) => setNewQuestion({ ...newQuestion, explanation: e.target.value })}
+              className="w-full border rounded-2xl p-4 mb-4 text-slate-900"
+              rows={4}
+            />
+
+            <button
+              onClick={() => {
+                if (!newQuestion.question.trim()) return;
+
+                const questionToAdd = {
+                  ...newQuestion,
+                  id: allQuestions.length + 1
+                };
+
+                setCustomQuestions((prev) => [...prev, questionToAdd]);
+
+                setNewQuestion({
+                  question: "",
+                  options: ["", "", "", ""],
+                  answer: 0,
+                  explanation: "",
+                  topic: "Custom",
+    subject: "Polity"
+                });
+              }}
+              className="px-6 py-3 rounded-2xl bg-green-600 text-white font-semibold"
+            >
+              Save Question
+            </button>
+          </div>
+        )}
 
         <div className="flex gap-2 overflow-x-auto pb-4 mb-6 border-b border-slate-300">
           {visibleQuestions.map((q, index) => {
@@ -1042,7 +1193,10 @@ export default function App() {
               </div>
 
               <div className="flex gap-2 items-center">
-                <span className="bg-blue-100 text-blue-700 px-4 py-1 rounded-full text-sm font-semibold w-fit">{currentQuestion.topic}</span>
+                <div className="flex gap-2 flex-wrap">
+                  <span className="bg-blue-100 text-blue-700 px-4 py-1 rounded-full text-sm font-semibold w-fit">{currentQuestion.topic}</span>
+                  <span className="bg-purple-100 text-purple-700 px-4 py-1 rounded-full text-sm font-semibold w-fit">{currentQuestion.subject}</span>
+                </div>
                 <button onClick={() => toggleBookmark(currentQuestion.id)} className={`px-4 py-2 rounded-full text-sm font-bold ${bookmarked[currentQuestion.id] ? "bg-yellow-500 text-white" : "bg-slate-200 text-slate-700"}`}>
                   {bookmarked[currentQuestion.id] ? "★" : "☆"}
                 </button>
@@ -1092,4 +1246,3 @@ export default function App() {
     </div>
   );
 }
-
